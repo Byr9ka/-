@@ -1,0 +1,441 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Мини-корпоративы службы</title>
+<style>
+* { box-sizing: border-box; }
+body { margin: 0; font-family: system-ui, Arial, sans-serif; background: #f2f4f7; color: #222; }
+#app { max-width: 900px; margin: 0 auto; padding: 16px; }
+h1, h2, h3 { margin: 0 0 8px; }
+button, .btn { background: #2a5298; color: #fff; border: 0; border-radius: 6px; padding: 8px 14px; cursor: pointer; font-size: 14px; }
+button:hover { background: #1e3c72; }
+button.secondary { background: #e3e7ee; color: #222; }
+button.secondary:hover { background: #d3d9e3; }
+button.danger { background: #c62828; }
+input, textarea { width: 100%; padding: 8px; border: 1px solid #bbb; border-radius: 6px; font: inherit; }
+label { display: block; font-size: 13px; color: #555; margin: 10px 0 3px; }
+.card { background: #fff; border-radius: 10px; box-shadow: 0 1px 4px rgba(0,0,0,.1); margin-bottom: 16px; overflow: hidden; }
+.card .body { padding: 16px; }
+.card img.cover { width: 100%; height: 200px; object-fit: cover; display: block; background: #ddd; }
+.form { padding: 16px; }
+.header { display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 8px; margin-bottom: 16px; }
+.nav, .actions { display: flex; gap: 6px; align-items: center; flex-wrap: wrap; }
+.row { display: flex; justify-content: space-between; align-items: center; gap: 8px; flex-wrap: wrap; margin-bottom: 12px; }
+.chips { display: flex; flex-wrap: wrap; gap: 6px; margin: 10px 0; }
+.chip { background: #eef2fb; border: 1px solid #d5ddf0; border-radius: 14px; padding: 3px 10px; font-size: 13px; }
+.meta { color: #555; font-size: 14px; margin-bottom: 8px; }
+.muted { color: #777; font-size: 13px; }
+.badge { display: inline-block; padding: 2px 8px; border-radius: 10px; font-size: 12px; background: #e3e7ee; }
+.badge.ok { background: #d7f0dc; color: #1b5e20; }
+.reg { display: flex; gap: 8px; align-items: flex-end; flex-wrap: wrap; margin-top: 10px; }
+.reg > div { flex: 1; min-width: 120px; }
+.login { max-width: 360px; margin: 60px auto; }
+.flash { position: fixed; top: 12px; left: 50%; transform: translateX(-50%); background: #2e7d32; color: #fff; padding: 10px 18px; border-radius: 8px; z-index: 10; }
+.flash.err { background: #c62828; }
+table { width: 100%; border-collapse: collapse; background: #fff; font-size: 14px; }
+th, td { text-align: left; padding: 8px; border-bottom: 1px solid #e5e5e5; vertical-align: top; }
+th { background: #f6f7fa; }
+.table-wrap { overflow-x: auto; }
+.preview { max-height: 90px; margin-top: 6px; border-radius: 6px; display: block; }
+.warn { background: #fff8e1; border: 1px solid #ffe082; border-radius: 8px; padding: 8px 12px; font-size: 13px; margin-bottom: 12px; }
+</style>
+</head>
+<body>
+<div id="flash" class="flash" hidden></div>
+<div id="app"></div>
+
+<script>
+'use strict';
+/* ================= Хранилище (localStorage вместо сервера) ================= */
+const KEY = 'minicorp-data-v1';
+const SESSION = 'minicorp-user';
+
+const svg = (bg, emoji) => 'data:image/svg+xml;utf8,' + encodeURIComponent(
+  `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 600 300"><rect width="600" height="300" fill="${bg}"/>` +
+  `<text x="300" y="190" font-size="120" text-anchor="middle">${emoji}</text></svg>`);
+
+function seed() {
+  return {
+    users: [
+      { id: 'u1', login: 'admin',   name: 'Администратор (Организатор)', role: 'admin', password: 'admin123' },
+      { id: 'u2', login: 'ivanov',  name: 'Иван Иванов',       role: 'user', password: 'user123' },
+      { id: 'u3', login: 'petrova', name: 'Мария Петрова',     role: 'user', password: 'user123' },
+      { id: 'u4', login: 'sidorov', name: 'Алексей Сидоров',   role: 'user', password: 'user123' }
+    ],
+    events: [
+      { id: 'e1', title: 'Новогодний вечер службы',
+        description: 'Небольшой праздник для своих: чай, закуски, конкурсы и обмен подарками (до 500 ₽). Начинаем после работы, расходимся не позднее 22:00.',
+        date: '2026-12-26T18:30', location: 'Переговорная 3 этаж, каб. 305', image: svg('#2a5298', '🎄'), capacity: 25,
+        properties: [ {name:'Можно с детьми',value:'нет'}, {name:'Свой алкоголь',value:'нет'}, {name:'Дресс-код',value:'свитера с оленями приветствуются'}, {name:'Обмен подарками',value:'да'} ] },
+      { id: 'e2', title: 'Настольные игры и пицца',
+        description: 'Вечер настолок: «Мафия», «Кодовые имена», «Манчкин» и всё, что принесёте. Пиццу заказывает организатор, напитки — по желанию.',
+        date: '2027-01-23T17:00', location: 'Антикафе «Точка», ул. Ленина, 12', image: svg('#7b4397', '🎲'), capacity: 15,
+        properties: [ {name:'Можно с детьми',value:'да'}, {name:'Свой алкоголь',value:'нет'}, {name:'Своя настолка',value:'да'}, {name:'Вегетарианская пицца',value:'по запросу'} ] },
+      { id: 'e3', title: 'Выезд на природу',
+        description: 'Шашлыки, волейбол, баня. Выезжаем на машинах от офиса в 11:00. Нужны водители — напишите в комментарии к записи, если можете взять попутчиков.',
+        date: '2027-02-20T11:00', location: 'База отдыха «Сосны» (сбор у офиса)', image: svg('#4caf50', '🏕️'), capacity: 0,
+        properties: [ {name:'Можно с детьми',value:'да'}, {name:'Свой алкоголь',value:'да'}, {name:'Питомцы',value:'нет'}, {name:'Взнос',value:'800 ₽ с человека'} ] },
+      { id: 'e4', title: 'Квиз «Что? Где? Когда?» (прошедшее)',
+        description: 'Прошедшее мероприятие — для демонстрации того, как отображаются события, на которые уже нельзя записаться.',
+        date: '2026-11-14T19:00', location: 'Конференц-зал', image: svg('#7b4397', '🃏'), capacity: 20,
+        properties: [ {name:'Можно с детьми',value:'нет'}, {name:'Свой алкоголь',value:'нет'} ] }
+    ],
+    registrations: [
+      { id: 'r1', eventId: 'e1', userId: 'u2', guests: 1, comment: 'Буду с женой', createdAt: '2026-12-10T10:15:00.000Z' },
+      { id: 'r2', eventId: 'e1', userId: 'u3', guests: 0, comment: '', createdAt: '2026-12-11T08:40:00.000Z' },
+      { id: 'r3', eventId: 'e3', userId: 'u4', guests: 2, comment: 'Могу взять в машину 3 человек', createdAt: '2026-12-12T12:00:00.000Z' }
+    ]
+  };
+}
+
+let db;
+function loadDb() {
+  let raw = null;
+  try { raw = localStorage.getItem(KEY); } catch (e) {}
+  try { db = raw ? JSON.parse(raw) : seed(); } catch (e) { db = seed(); }
+  if (!raw) { try { saveDb(); } catch (e) {} }
+}
+function saveDb() {
+  try { localStorage.setItem(KEY, JSON.stringify(db)); }
+  catch (e) { throw new Error('Не удалось сохранить: память браузера недоступна или переполнена (попробуйте картинку поменьше)'); }
+}
+const newId = p => p + Math.random().toString(16).slice(2, 10);
+const clamp = (n, a, b) => Math.min(b, Math.max(a, n));
+const people = regs => regs.reduce((s, r) => s + 1 + r.guests, 0);
+
+/* ================= «Бэкенд» — те же правила, что были на сервере ================= */
+const A = {
+  login(login, pw) {
+    const u = db.users.find(x => x.login === String(login).trim() && x.password === pw);
+    if (!u) throw new Error('Неверный логин или пароль');
+    sessionStorage.setItem(SESSION, u.id);
+    return u;
+  },
+  logout() { sessionStorage.removeItem(SESSION); },
+  current() {
+    const id = sessionStorage.getItem(SESSION);
+    return db.users.find(u => u.id === id) || null;
+  },
+  events(uid) {
+    return [...db.events].sort((a, b) => new Date(a.date) - new Date(b.date)).map(e => {
+      const regs = db.registrations.filter(r => r.eventId === e.id);
+      const my = regs.find(r => r.userId === uid);
+      return { ...e, taken: people(regs), past: new Date(e.date) < new Date(),
+               myRegistration: my ? { guests: my.guests, comment: my.comment } : null };
+    });
+  },
+  register(eid, uid, guests, comment) {
+    const e = db.events.find(x => x.id === eid);
+    if (!e) throw new Error('Мероприятие не найдено');
+    if (new Date(e.date) < new Date()) throw new Error('Мероприятие уже прошло');
+    const regs = db.registrations.filter(r => r.eventId === eid);
+    if (regs.some(r => r.userId === uid)) throw new Error('Вы уже записаны');
+    const g = clamp(parseInt(guests, 10) || 0, 0, 10);
+    const taken = people(regs);
+    if (e.capacity > 0 && taken + 1 + g > e.capacity)
+      throw new Error('Недостаточно мест (свободно: ' + Math.max(0, e.capacity - taken) + ')');
+    db.registrations.push({ id: newId('r'), eventId: eid, userId: uid, guests: g,
+      comment: String(comment || '').trim().slice(0, 300), createdAt: new Date().toISOString() });
+    saveDb();
+  },
+  cancel(eid, uid) {
+    const e = db.events.find(x => x.id === eid);
+    if (e && new Date(e.date) < new Date()) throw new Error('Мероприятие уже прошло');
+    db.registrations = db.registrations.filter(r => !(r.eventId === eid && r.userId === uid));
+    saveDb();
+  },
+  saveEvent(b, id) {
+    const title = String(b.title || '').trim();
+    if (!title) throw new Error('Укажите название');
+    if (!b.date || isNaN(new Date(b.date))) throw new Error('Укажите корректную дату');
+    const data = { title, description: String(b.description || '').trim(), date: b.date,
+      location: String(b.location || '').trim(), image: b.image || '',
+      capacity: Math.max(0, parseInt(b.capacity, 10) || 0), properties: b.properties };
+    if (id) {
+      const i = db.events.findIndex(e => e.id === id);
+      if (i < 0) throw new Error('Мероприятие не найдено');
+      db.events[i] = { id, ...data };
+    } else db.events.push({ id: newId('e'), ...data });
+    saveDb();
+  },
+  deleteEvent(id) {
+    db.events = db.events.filter(e => e.id !== id);
+    db.registrations = db.registrations.filter(r => r.eventId !== id);
+    saveDb();
+  },
+  regsFor(id) {
+    const event = db.events.find(e => e.id === id);
+    const regs = db.registrations.filter(r => r.eventId === id);
+    return { event, totalPeople: people(regs), registrations: regs.map(r => {
+      const u = db.users.find(x => x.id === r.userId);
+      return { name: u ? u.name : '(удалён)', login: u ? u.login : '', guests: r.guests, comment: r.comment, createdAt: r.createdAt };
+    }) };
+  }
+};
+
+/* ================= Помощники интерфейса ================= */
+const app = document.getElementById('app');
+let me = null, events = [], view = 'list', editing = null, regsData = null;
+
+function el(tag, attrs = {}, ...children) {
+  const e = document.createElement(tag);
+  for (const [k, v] of Object.entries(attrs)) {
+    if (k === 'class') e.className = v;
+    else if (k.startsWith('on')) e.addEventListener(k.slice(2), v);
+    else if (v !== false && v != null) e.setAttribute(k, v);
+  }
+  for (const c of children.flat()) {
+    if (c == null || c === false) continue;
+    e.append(c.nodeType ? c : document.createTextNode(c));
+  }
+  return e;
+}
+let flashTimer;
+function flash(text, isErr) {
+  const f = document.getElementById('flash');
+  f.textContent = text; f.className = 'flash' + (isErr ? ' err' : ''); f.hidden = false;
+  clearTimeout(flashTimer); flashTimer = setTimeout(() => (f.hidden = true), 3000);
+}
+function guard(fn) {
+  try { const r = fn(); if (r && r.catch) r.catch(e => flash(e.message, true)); }
+  catch (e) { flash(e.message, true); }
+}
+const fmtDate = s => new Date(s).toLocaleString('ru-RU', { dateStyle: 'long', timeStyle: 'short' });
+function propChip(p) {
+  const v = p.value.toLowerCase();
+  if (['да', 'yes', 'можно'].includes(v)) return el('span', { class: 'chip' }, '✅ ' + p.name);
+  if (['нет', 'no', 'нельзя'].includes(v)) return el('span', { class: 'chip' }, '❌ ' + p.name);
+  return el('span', { class: 'chip' }, p.name + ': ' + p.value);
+}
+function parseProps(text) {
+  return text.split('\n').map(l => l.trim()).filter(Boolean).map(l => {
+    const i = l.indexOf(':');
+    return i < 0 ? { name: l, value: 'да' } : { name: l.slice(0, i).trim(), value: l.slice(i + 1).trim() };
+  }).filter(p => p.name);
+}
+function download(filename, mime, text) {
+  const a = el('a', { href: URL.createObjectURL(new Blob([text], { type: mime })), download: filename });
+  document.body.append(a); a.click(); a.remove();
+}
+function reload() { events = A.events(me.id); render(); }
+
+/* Картинка с компьютера → сжимаем до 800px, чтобы не забить память браузера */
+function fileToDataUrl(file) {
+  return new Promise((resolve, reject) => {
+    const rd = new FileReader();
+    rd.onerror = () => reject(new Error('Не удалось прочитать файл'));
+    rd.onload = () => {
+      const img = new Image();
+      img.onerror = () => reject(new Error('Это не картинка'));
+      img.onload = () => {
+        const k = Math.min(1, 800 / Math.max(img.width, img.height));
+        const c = document.createElement('canvas');
+        c.width = Math.round(img.width * k); c.height = Math.round(img.height * k);
+        c.getContext('2d').drawImage(img, 0, 0, c.width, c.height);
+        resolve(c.toDataURL('image/jpeg', 0.8));
+      };
+      img.src = rd.result;
+    };
+    rd.readAsDataURL(file);
+  });
+}
+
+/* ================= Экраны ================= */
+function loginView() {
+  const err = el('div', { class: 'muted', style: 'color:#c62828' });
+  const login = el('input', { autocomplete: 'username', required: true });
+  const pass = el('input', { type: 'password', autocomplete: 'current-password', required: true });
+  return el('form', { class: 'card form login', onsubmit: ev => {
+      ev.preventDefault();
+      try { me = A.login(login.value, pass.value); view = 'list'; reload(); }
+      catch (e) { err.textContent = e.message; }
+    } },
+    el('h2', {}, 'Вход'),
+    el('label', {}, 'Логин'), login,
+    el('label', {}, 'Пароль'), pass,
+    el('div', { style: 'margin-top:14px' }, el('button', { type: 'submit' }, 'Войти')),
+    err,
+    el('p', { class: 'muted' }, 'Тестовые: admin / admin123 (организатор), ivanov, petrova, sidorov / user123')
+  );
+}
+
+function headerView() {
+  const nav = el('div', { class: 'nav' },
+    el('button', { class: view === 'list' ? '' : 'secondary', onclick: () => { view = 'list'; render(); } }, 'Мероприятия'));
+  if (me.role === 'admin')
+    nav.append(el('button', { class: view === 'admin' ? '' : 'secondary',
+      onclick: () => { view = 'admin'; editing = null; regsData = null; render(); } }, 'Админка'));
+  nav.append(el('span', { class: 'muted' }, me.name));
+  nav.append(el('button', { class: 'secondary', onclick: () => { A.logout(); me = null; render(); } }, 'Выйти'));
+  return el('div', { class: 'header' }, el('h1', {}, '🎉 Мини-корпоративы'), nav);
+}
+
+function eventCard(e) {
+  const body = el('div', { class: 'body' },
+    el('h2', {}, e.title),
+    el('div', { class: 'meta' }, '📅 ' + fmtDate(e.date) + (e.location ? '  ·  📍 ' + e.location : '')),
+    el('p', {}, e.description),
+    el('div', { class: 'chips' }, e.properties.map(propChip)),
+    el('div', { class: 'muted' }, 'Записано человек: ' + e.taken + (e.capacity > 0 ? ' из ' + e.capacity : ' (без ограничения мест)')));
+
+  if (e.past) {
+    body.append(el('p', {}, el('span', { class: 'badge' }, 'Мероприятие прошло')));
+  } else if (e.myRegistration) {
+    const g = e.myRegistration.guests;
+    body.append(el('div', { class: 'reg' },
+      el('span', { class: 'badge ok' }, '✓ Вы записаны' + (g ? ' (+' + g + ' гост.)' : '')),
+      el('button', { class: 'secondary', onclick: () => guard(() => { A.cancel(e.id, me.id); flash('Запись отменена'); reload(); }) }, 'Отменить запись')));
+  } else {
+    const guests = el('input', { type: 'number', min: 0, max: 10, value: 0 });
+    const comment = el('input', { maxlength: 300, placeholder: 'Необязательно' });
+    body.append(el('div', { class: 'reg' },
+      el('div', {}, el('label', {}, 'Гостей с вами'), guests),
+      el('div', { style: 'flex:3' }, el('label', {}, 'Комментарий'), comment),
+      el('button', { onclick: () => guard(() => { A.register(e.id, me.id, guests.value, comment.value); flash('Вы записаны!'); reload(); }) }, 'Записаться')));
+  }
+  return el('div', { class: 'card' }, e.image ? el('img', { class: 'cover', src: e.image, alt: '' }) : null, body);
+}
+
+function listView() {
+  const box = el('div');
+  const upcoming = events.filter(e => !e.past), past = events.filter(e => e.past).reverse();
+  box.append(el('h2', {}, 'Ближайшие мероприятия'));
+  if (!upcoming.length) box.append(el('p', { class: 'muted' }, 'Пока ничего не запланировано.'));
+  upcoming.forEach(e => box.append(eventCard(e)));
+  if (past.length) {
+    box.append(el('h2', { style: 'margin-top:24px' }, 'Прошедшие'));
+    past.forEach(e => box.append(eventCard(e)));
+  }
+  return box;
+}
+
+function eventForm() {
+  const e = editing;
+  let imageVal = e.image || '';
+  const f = {
+    title: el('input', { value: e.title || '', required: true, maxlength: 120 }),
+    date: el('input', { type: 'datetime-local', value: e.date || '', required: true }),
+    location: el('input', { value: e.location || '' }),
+    capacity: el('input', { type: 'number', min: 0, value: e.capacity || 0 }),
+    description: el('textarea', { rows: 4 }, e.description || ''),
+    props: el('textarea', { rows: 6, placeholder: 'Можно с детьми: да\nСвой алкоголь: нет\nДресс-код: свободный' },
+      (e.properties || []).map(p => p.name + ': ' + p.value).join('\n'))
+  };
+  const preview = el('img', { class: 'preview', alt: '' });
+  const showPreview = () => { preview.style.display = imageVal ? 'block' : 'none'; if (imageVal) preview.src = imageVal; };
+  const url = el('input', { placeholder: 'https://… (нужен интернет) — или загрузите файл ниже',
+    value: imageVal.startsWith('data:') ? '' : imageVal,
+    oninput: () => { imageVal = url.value.trim(); showPreview(); } });
+  const file = el('input', { type: 'file', accept: 'image/*', onchange: async () => {
+    if (!file.files[0]) return;
+    try { imageVal = await fileToDataUrl(file.files[0]); url.value = ''; showPreview(); flash('Картинка загружена'); }
+    catch (err) { flash(err.message, true); }
+  } });
+  showPreview();
+
+  return el('form', { class: 'card form', onsubmit: ev => {
+      ev.preventDefault();
+      guard(() => {
+        A.saveEvent({ title: f.title.value, date: f.date.value, location: f.location.value,
+          capacity: f.capacity.value, image: imageVal, description: f.description.value,
+          properties: parseProps(f.props.value) }, e.id);
+        editing = null; flash('Сохранено'); reload();
+      });
+    } },
+    el('h3', {}, e.id ? 'Редактирование мероприятия' : 'Новое мероприятие'),
+    el('label', {}, 'Название'), f.title,
+    el('label', {}, 'Дата и время'), f.date,
+    el('label', {}, 'Место'), f.location,
+    el('label', {}, 'Количество мест (0 — без ограничения; считаются и гости)'), f.capacity,
+    el('label', {}, 'Описание'), f.description,
+    el('label', {}, 'Свойства — по одному в строке, формат «Название: значение» (да/нет показываются галочками)'), f.props,
+    el('label', {}, 'Изображение: ссылка'), url,
+    el('label', {}, 'или файл с компьютера (сожмётся до 800 px)'), file, preview,
+    el('div', { class: 'actions', style: 'margin-top:14px' },
+      el('button', { type: 'submit' }, 'Сохранить'),
+      el('button', { type: 'button', class: 'secondary', onclick: () => { editing = null; render(); } }, 'Отмена')));
+}
+
+function regsPanel() {
+  const d = regsData;
+  const csv = () => {
+    const q = v => '"' + String(v).replace(/"/g, '""') + '"';
+    const lines = [['ФИО', 'Логин', 'Гостей', 'Комментарий', 'Дата записи'].map(q).join(';')];
+    d.registrations.forEach(r => lines.push([r.name, r.login, r.guests, r.comment, r.createdAt].map(q).join(';')));
+    download('registrations-' + d.event.id + '.csv', 'text/csv;charset=utf-8', '\uFEFF' + lines.join('\r\n'));
+  };
+  return el('div', { class: 'card form' },
+    el('div', { class: 'row' }, el('h3', {}, 'Записавшиеся: ' + d.event.title),
+      el('div', { class: 'actions' },
+        el('button', { onclick: csv }, 'Скачать CSV'),
+        el('button', { class: 'secondary', onclick: () => { regsData = null; render(); } }, 'Закрыть'))),
+    el('p', { class: 'muted' }, 'Записей: ' + d.registrations.length + ', всего человек (с гостями): ' + d.totalPeople +
+      (d.event.capacity ? ' из ' + d.event.capacity : '')),
+    d.registrations.length
+      ? el('div', { class: 'table-wrap' }, el('table', {},
+          el('tr', {}, ['ФИО', 'Логин', 'Гостей', 'Комментарий', 'Дата записи'].map(h => el('th', {}, h))),
+          d.registrations.map(r => el('tr', {}, el('td', {}, r.name), el('td', {}, r.login), el('td', {}, String(r.guests)),
+            el('td', {}, r.comment), el('td', {}, new Date(r.createdAt).toLocaleString('ru-RU'))))))
+      : el('p', { class: 'muted' }, 'Пока никто не записался.'));
+}
+
+function adminView() {
+  const box = el('div');
+  box.append(el('div', { class: 'warn' },
+    'Данные хранятся только в этом браузере (localStorage). Другие сотрудники их не увидят. ' +
+    'Чтобы перенести данные на другой компьютер — «Экспорт», потом там «Импорт».'));
+  const importInput = el('input', { type: 'file', accept: '.json,application/json', style: 'display:none', onchange: () => {
+    const fl = importInput.files[0]; if (!fl) return;
+    const rd = new FileReader();
+    rd.onload = () => guard(() => {
+      const d = JSON.parse(rd.result);
+      if (!Array.isArray(d.users) || !Array.isArray(d.events) || !Array.isArray(d.registrations))
+        throw new Error('Неверный формат файла');
+      if (!confirm('Заменить все текущие данные данными из файла?')) return;
+      db = d; saveDb(); editing = null; regsData = null; reload(); flash('Данные импортированы');
+    });
+    rd.readAsText(fl);
+  } });
+  box.append(el('div', { class: 'row' },
+    el('h2', {}, 'Управление мероприятиями'),
+    el('div', { class: 'actions' },
+      el('button', { onclick: () => { editing = {}; regsData = null; render(); } }, '+ Новое мероприятие'),
+      el('button', { class: 'secondary', onclick: () => download('minicorp-data.json', 'application/json', JSON.stringify(db, null, 2)) }, 'Экспорт JSON'),
+      el('button', { class: 'secondary', onclick: () => importInput.click() }, 'Импорт JSON'),
+      el('button', { class: 'secondary', onclick: () => {
+        if (confirm('Сбросить всё к демо-данным? Ваши изменения пропадут.')) { db = seed(); saveDb(); editing = null; regsData = null; reload(); flash('Демо-данные восстановлены'); }
+      } }, 'Сбросить демо'),
+      importInput)));
+  if (editing) box.append(eventForm());
+  if (regsData) box.append(regsPanel());
+  box.append(el('div', { class: 'table-wrap' }, el('table', {},
+    el('tr', {}, ['Дата', 'Название', 'Записано', ''].map(h => el('th', {}, h))),
+    events.map(e => el('tr', {},
+      el('td', {}, fmtDate(e.date)),
+      el('td', {}, e.title + (e.past ? ' (прошло)' : '')),
+      el('td', {}, e.taken + (e.capacity ? ' / ' + e.capacity : '')),
+      el('td', {}, el('div', { class: 'actions' },
+        el('button', { class: 'secondary', onclick: () => { regsData = A.regsFor(e.id); editing = null; render(); } }, 'Записавшиеся'),
+        el('button', { class: 'secondary', onclick: () => { editing = e; regsData = null; render(); window.scrollTo(0, 0); } }, 'Изменить'),
+        el('button', { class: 'danger', onclick: () => confirm('Удалить «' + e.title + '» вместе со всеми записями?') &&
+          guard(() => { A.deleteEvent(e.id); regsData = null; flash('Удалено'); reload(); }) }, 'Удалить')))))
+  )));
+  return box;
+}
+
+function render() {
+  app.replaceChildren();
+  if (!me) return app.append(loginView());
+  app.append(headerView());
+  app.append(view === 'admin' && me.role === 'admin' ? adminView() : listView());
+}
+
+loadDb();
+me = A.current();
+if (me) events = A.events(me.id);
+render();
+</script>
+</body>
+</html>
